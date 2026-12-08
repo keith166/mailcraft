@@ -10,6 +10,7 @@ use mailcraft_model::rich::Built;
 mod accent;
 mod blue;
 mod classic;
+mod emcraft;
 pub use accent::{
     Accent, AccentInk, DEFAULT_CUSTOM_COLOR, black_or_white_on, color_option, hex_string, lenient_bool, parse_color_value, parse_hex_color,
 };
@@ -30,6 +31,8 @@ pub const APP_INK: Color32 = Color32::from_rgb(0x08, 0x62, 0x88);
 pub enum Appearance {
     Light,
     ClassicLight,
+    /// EM Craft, a personal light look (`theme/emcraft.rs`).
+    EmCraft,
     Dark,
     #[default]
     System,
@@ -37,13 +40,14 @@ pub enum Appearance {
 
 impl Appearance {
     /// In menu order.
-    pub const ALL: [Appearance; 4] = [Appearance::System, Appearance::Light, Appearance::ClassicLight, Appearance::Dark];
+    pub const ALL: [Appearance; 5] = [Appearance::System, Appearance::Light, Appearance::ClassicLight, Appearance::EmCraft, Appearance::Dark];
 
     /// The value used in `ui.json` and by the `ui.theme` command.
     pub fn code(self) -> &'static str {
         match self {
             Appearance::Light => "light",
             Appearance::ClassicLight => "classicLight",
+            Appearance::EmCraft => "emCraft",
             Appearance::Dark => "dark",
             Appearance::System => "system",
         }
@@ -58,6 +62,7 @@ impl Appearance {
         match self {
             Appearance::Light => "Light",
             Appearance::ClassicLight => "Classic Light",
+            Appearance::EmCraft => "EM Craft",
             Appearance::Dark => "Dark",
             Appearance::System => "Use system setting",
         }
@@ -71,7 +76,7 @@ impl Appearance {
     /// rebuild the font atlas they share every frame, which garbles the text of both.
     pub fn preference(self, system: Option<egui::Theme>) -> egui::ThemePreference {
         match self {
-            Appearance::Light | Appearance::ClassicLight => egui::ThemePreference::Light,
+            Appearance::Light | Appearance::ClassicLight | Appearance::EmCraft => egui::ThemePreference::Light,
             Appearance::Dark => egui::ThemePreference::Dark,
             Appearance::System => match system {
                 Some(egui::Theme::Dark) => egui::ThemePreference::Dark,
@@ -675,6 +680,7 @@ impl ThemeChoice {
         let palette = Palette::for_choice(self.accent, self.custom, self.high_contrast, self.dark_style);
         match self.appearance {
             Appearance::ClassicLight => Palette { light: Tokens::build_classic(self.accent, self.custom, self.high_contrast), ..palette },
+            Appearance::EmCraft => Palette { light: Tokens::build_em_craft(self.accent, self.custom, self.high_contrast), ..palette },
             Appearance::Light | Appearance::Dark | Appearance::System => palette,
         }
     }
@@ -1751,7 +1757,7 @@ mod tests {
     /// own colour is one colour wherever it shows.
     #[test]
     fn text_stays_readable_on_every_background() {
-        for t in [Tokens::light(), Tokens::dark(), Tokens::classic_light()] {
+        for t in [Tokens::light(), Tokens::dark(), Tokens::classic_light(), Tokens::em_craft()] {
             let theme = if t.dark {
                 "dark"
             } else if t.dense {

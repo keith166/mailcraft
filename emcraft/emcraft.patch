@@ -1,0 +1,222 @@
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 87b48dd..181d6c7 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -1392,7 +1392,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
+         r#"{"word": string} — ignore the word until MailCraft quits (not saved). A duplicate is a success. A full list (10000 words) is an error. Answers {"word", "ignored": true}"#,
+     ),
+     ("ui.dictionary.list", "List Dictionary", "File › Options", r#"{} — the custom dictionary, the owner's words. Answers {"words": [string]}"#),
+-    ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"dark"|"system"}"#),
++    ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"emCraft"|"dark"|"system"}"#),
+     ("ui.highContrast", "High Contrast", "File › Options", r#"{"on": true|false}"#),
+     (
+         "ui.animations",
+@@ -3457,7 +3457,7 @@ impl MailApp {
+                     self.ui.theme = a;
+                     Ok(json!({"value": a.code()}))
+                 }
+-                None => Err("`value` is light, classicLight, dark or system".into()),
++                None => Err("`value` is light, classicLight, emCraft, dark or system".into()),
+             },
+             "ui.animations" => match s("value").and_then(motion::Motion::from_code) {
+                 Some(m) => {
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+index b2d0a3b..bc7e73e 100644
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -10,6 +10,7 @@ use mailcraft_model::rich::Built;
+ mod accent;
+ mod blue;
+ mod classic;
++mod emcraft;
+ pub use accent::{
+     Accent, AccentInk, DEFAULT_CUSTOM_COLOR, black_or_white_on, color_option, hex_string, lenient_bool, parse_color_value, parse_hex_color,
+ };
+@@ -30,6 +31,8 @@ pub const APP_INK: Color32 = Color32::from_rgb(0x08, 0x62, 0x88);
+ pub enum Appearance {
+     Light,
+     ClassicLight,
++    /// EM Craft, a personal light look (`theme/emcraft.rs`).
++    EmCraft,
+     Dark,
+     #[default]
+     System,
+@@ -37,13 +40,14 @@ pub enum Appearance {
+ 
+ impl Appearance {
+     /// In menu order.
+-    pub const ALL: [Appearance; 4] = [Appearance::System, Appearance::Light, Appearance::ClassicLight, Appearance::Dark];
++    pub const ALL: [Appearance; 5] = [Appearance::System, Appearance::Light, Appearance::ClassicLight, Appearance::EmCraft, Appearance::Dark];
+ 
+     /// The value used in `ui.json` and by the `ui.theme` command.
+     pub fn code(self) -> &'static str {
+         match self {
+             Appearance::Light => "light",
+             Appearance::ClassicLight => "classicLight",
++            Appearance::EmCraft => "emCraft",
+             Appearance::Dark => "dark",
+             Appearance::System => "system",
+         }
+@@ -58,6 +62,7 @@ impl Appearance {
+         match self {
+             Appearance::Light => "Light",
+             Appearance::ClassicLight => "Classic Light",
++            Appearance::EmCraft => "EM Craft",
+             Appearance::Dark => "Dark",
+             Appearance::System => "Use system setting",
+         }
+@@ -71,7 +76,7 @@ impl Appearance {
+     /// rebuild the font atlas they share every frame, which garbles the text of both.
+     pub fn preference(self, system: Option<egui::Theme>) -> egui::ThemePreference {
+         match self {
+-            Appearance::Light | Appearance::ClassicLight => egui::ThemePreference::Light,
++            Appearance::Light | Appearance::ClassicLight | Appearance::EmCraft => egui::ThemePreference::Light,
+             Appearance::Dark => egui::ThemePreference::Dark,
+             Appearance::System => match system {
+                 Some(egui::Theme::Dark) => egui::ThemePreference::Dark,
+@@ -675,6 +680,7 @@ impl ThemeChoice {
+         let palette = Palette::for_choice(self.accent, self.custom, self.high_contrast, self.dark_style);
+         match self.appearance {
+             Appearance::ClassicLight => Palette { light: Tokens::build_classic(self.accent, self.custom, self.high_contrast), ..palette },
++            Appearance::EmCraft => Palette { light: Tokens::build_em_craft(self.accent, self.custom, self.high_contrast), ..palette },
+             Appearance::Light | Appearance::Dark | Appearance::System => palette,
+         }
+     }
+@@ -1751,7 +1757,7 @@ mod tests {
+     /// own colour is one colour wherever it shows.
+     #[test]
+     fn text_stays_readable_on_every_background() {
+-        for t in [Tokens::light(), Tokens::dark(), Tokens::classic_light()] {
++        for t in [Tokens::light(), Tokens::dark(), Tokens::classic_light(), Tokens::em_craft()] {
+             let theme = if t.dark {
+                 "dark"
+             } else if t.dense {
+diff --git a/crates/ui-egui/src/theme/emcraft.rs b/crates/ui-egui/src/theme/emcraft.rs
+new file mode 100644
+index 0000000..5bf77bd
+--- /dev/null
++++ b/crates/ui-egui/src/theme/emcraft.rs
+@@ -0,0 +1,94 @@
++// SPDX-FileCopyrightText: MailCraft contributors
++// SPDX-License-Identifier: MIT OR Apache-2.0
++//! EM Craft: a personal light look (not part of upstream MailCraft). One bright white page from
++//! the title bar to the panes, parted by soft hairlines rather than a grey frame; the ribbon part
++//! of the page; roomy rows; softly rounded controls; a light grey under the pointer. Only the
++//! greys, the corners and how those parts are drawn are its own: the accent, high contrast and the
++//! fixed colours (a flag, the categories, the calendars) are the light theme's. The values are an
++//! original palette, checked by `theme_contrast_tests.rs` like the others.
++
++use egui::{Color32, Stroke};
++
++use super::Tokens;
++use super::accent::{Accent, DEFAULT_CUSTOM_COLOR, custom_ink};
++
++fn hex(v: u32) -> Color32 {
++    Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
++}
++
++impl Tokens {
++    /// The EM Craft palette in the blue accent. Everything that is not a grey, a corner or how the
++    /// bands and rows are drawn is the light palette's ([`Tokens::light`]).
++    pub fn em_craft() -> Tokens {
++        let t = Tokens::light();
++        // White panes and ribbon on a frame of the faintest grey.
++        let white = Color32::WHITE;
++        let window = hex(0xF8F9FA);
++        let text = hex(0x1C1E21);
++        let dim = hex(0x5A5D63);
++        let hover = hex(0xEEF0F3);
++        let border = hex(0xDCDFE3);
++        let input_border = hex(0x7C8088);
++        Tokens {
++            title_bar: window,
++            tab_strip: window,
++            nav: window,
++            canvas: window,
++            status_bar: window,
++            lane: hex(0xF2F3F5),
++            ribbon: white,
++            menu: white,
++            panel: white,
++            surface: white,
++            input: white,
++            border,
++            border_strong: hex(0xA9ADB3),
++            border_faint: hex(0xEDEEF0),
++            rule: hex(0xE6E8EB),
++            text,
++            text_dim: dim,
++            group_label: dim,
++            text_disabled: hex(0x7F8288),
++            icon: hex(0x3B3E44),
++            hover,
++            pressed: hex(0xDDE0E4),
++            input_border,
++            field_edge: input_border,
++            selection_unfocused: hex(0xEDEEF0),
++            selection_edge_unfocused: hex(0x82868D),
++            off_hours: hex(0xF5F6F7),
++            pill_quiet: hex(0xE9EBEE),
++            track: hex(0xD6D9DD),
++            // The ribbon is part of the page: a hairline under it, no card.
++            ribbon_edge: Stroke::new(1.0, border),
++            pane_rule: true,
++            hover_subtle: hover.linear_multiply(0.7),
++            hover_nav: white.lerp_to_gamma(hover, 0.8),
++            surface_sunken: hex(0xF6F7F8),
++            backstage_column: hex(0xF6F7F8),
++            backstage_ink: text,
++            ink_on_light: text,
++            // Roomy rows, rounded controls, nothing in capitals, no filled bands.
++            dense: false,
++            sheet_radius: 0,
++            control_radius: 5,
++            status_band: false,
++            tab_caps: false,
++            file_tab_fill: false,
++            row_bar: false,
++            ..t
++        }
++    }
++
++    /// The tokens of EM Craft in `accent` (with `custom` as the colour when the accent is a custom
++    /// one, fitted to EM Craft's white sheets), with high contrast on or off. High contrast gives
++    /// it the light theme's stronger greys; the corners stay EM Craft's.
++    pub fn build_em_craft(accent: Accent, custom: Option<Color32>, high_contrast: bool) -> Tokens {
++        let base = Tokens::em_craft();
++        let base = if high_contrast { base.high_contrast() } else { base };
++        match accent {
++            Accent::Custom => base.with_accent(custom_ink(custom.unwrap_or(DEFAULT_CUSTOM_COLOR), &base)),
++            a => base.with_accent(a.ink(false, high_contrast, custom)),
++        }
++    }
++}
+diff --git a/crates/ui-egui/src/theme_contrast_tests.rs b/crates/ui-egui/src/theme_contrast_tests.rs
+index f6c0bba..36e15c3 100644
+--- a/crates/ui-egui/src/theme_contrast_tests.rs
++++ b/crates/ui-egui/src/theme_contrast_tests.rs
+@@ -130,6 +130,8 @@ fn every_theme() -> Vec<(String, Tokens, bool)> {
+                 } else {
+                     let name = format!("{} classic light {}", accent.code(), if high { "high contrast" } else { "normal" });
+                     all.push((name, Tokens::build_classic(accent, None, high), high));
++                    let name = format!("{} em craft {}", accent.code(), if high { "high contrast" } else { "normal" });
++                    all.push((name, Tokens::build_em_craft(accent, None, high), high));
+                 }
+             }
+         }
+@@ -266,6 +268,7 @@ fn custom_accent_colours_meet_their_contrast() {
+                 let mut modes = vec![(format!("custom {hex} light {hc}"), Tokens::build_choice(false, Accent::Custom, Some(c), high))];
+                 if !dark {
+                     modes.push((format!("custom {hex} classic light {hc}"), Tokens::build_classic(Accent::Custom, Some(c), high)));
++                    modes.push((format!("custom {hex} em craft {hc}"), Tokens::build_em_craft(Accent::Custom, Some(c), high)));
+                 }
+                 if dark {
+                     modes.push((format!("custom {hex} dark {hc}"), Tokens::build_choice(true, Accent::Custom, Some(c), high)));
+@@ -319,6 +322,7 @@ fn a_list_rows_text_reads_on_whatever_is_under_it() {
+         for high in [false, true] {
+             themes.push((format!("custom {hex} light {high}"), Tokens::build_choice(false, Accent::Custom, Some(c), high), high));
+             themes.push((format!("custom {hex} classic light {high}"), Tokens::build_classic(Accent::Custom, Some(c), high), high));
++            themes.push((format!("custom {hex} em craft {high}"), Tokens::build_em_craft(Accent::Custom, Some(c), high), high));
+             themes.push((format!("custom {hex} dark {high}"), Tokens::build_choice(true, Accent::Custom, Some(c), high), high));
+             let blue = Tokens::build_dark_choice(super::DarkStyle::Blue, Accent::Custom, Some(c), high);
+             themes.push((format!("custom {hex} blue dark {high}"), blue, high));

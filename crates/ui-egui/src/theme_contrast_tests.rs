@@ -130,6 +130,8 @@ fn every_theme() -> Vec<(String, Tokens, bool)> {
                 } else {
                     let name = format!("{} classic light {}", accent.code(), if high { "high contrast" } else { "normal" });
                     all.push((name, Tokens::build_classic(accent, None, high), high));
+                    let name = format!("{} em craft {}", accent.code(), if high { "high contrast" } else { "normal" });
+                    all.push((name, Tokens::build_em_craft(accent, None, high), high));
                 }
             }
         }
@@ -266,6 +268,7 @@ fn custom_accent_colours_meet_their_contrast() {
                 let mut modes = vec![(format!("custom {hex} light {hc}"), Tokens::build_choice(false, Accent::Custom, Some(c), high))];
                 if !dark {
                     modes.push((format!("custom {hex} classic light {hc}"), Tokens::build_classic(Accent::Custom, Some(c), high)));
+                    modes.push((format!("custom {hex} em craft {hc}"), Tokens::build_em_craft(Accent::Custom, Some(c), high)));
                 }
                 if dark {
                     modes.push((format!("custom {hex} dark {hc}"), Tokens::build_choice(true, Accent::Custom, Some(c), high)));
@@ -319,6 +322,7 @@ fn a_list_rows_text_reads_on_whatever_is_under_it() {
         for high in [false, true] {
             themes.push((format!("custom {hex} light {high}"), Tokens::build_choice(false, Accent::Custom, Some(c), high), high));
             themes.push((format!("custom {hex} classic light {high}"), Tokens::build_classic(Accent::Custom, Some(c), high), high));
+            themes.push((format!("custom {hex} em craft {high}"), Tokens::build_em_craft(Accent::Custom, Some(c), high), high));
             themes.push((format!("custom {hex} dark {high}"), Tokens::build_choice(true, Accent::Custom, Some(c), high), high));
             let blue = Tokens::build_dark_choice(super::DarkStyle::Blue, Accent::Custom, Some(c), high);
             themes.push((format!("custom {hex} blue dark {high}"), blue, high));
