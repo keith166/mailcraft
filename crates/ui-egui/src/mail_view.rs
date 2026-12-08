@@ -238,6 +238,16 @@ fn tightening(tight: bool, one_line: bool) -> f32 {
 const DENSE_ONE_LINE: f32 = 4.0;
 const DENSE_ROWS: f32 = 8.0;
 
+/// What a row gains in a roomy look ([`Tokens::roomy`], EM Craft): half above the sender and
+/// half under the last line.
+fn roomy_rows(roomy: bool, one_line: bool) -> f32 {
+    match (roomy, one_line) {
+        (false, _) => 0.0,
+        (true, true) => 6.0,
+        (true, false) => 12.0,
+    }
+}
+
 /// How wide the bar in the accent is down a selected row's left edge ([`Tokens::row_bar`]).
 const ROW_BAR_W: f32 = 3.0;
 
@@ -669,7 +679,7 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
     // The rows of a search on the server keep the height the preview lines ask for.
     let server_h = if in_columns { ONE_LINE_H } else { row_height(app.session.prefs.preview_lines) };
     let row_h = if one_line { ONE_LINE_H } else { server_h };
-    let row_h = row_h - row_tightening(app.session.prefs.tight_spacing, t.dense, one_line);
+    let row_h = row_h - row_tightening(app.session.prefs.tight_spacing, t.dense, one_line) + roomy_rows(t.roomy, one_line);
     // Below the local results of a search: More results on the server, and what came (R6.2).
     let searching = !app.session.view.search.trim().is_empty();
     let local: std::collections::HashSet<Id> =
@@ -1125,7 +1135,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         let ease = crate::motion::fade(ui, EMPTY_PREVIEW_EASE);
         ui.ctx().animate_value_with_time(ui.scope_id().with(("messageEmptyDrop", key, lines)), drop, ease)
     };
-    let lift = row_tightening(app.session.prefs.tight_spacing, t.dense, one) / 2.0 - drop;
+    let lift = (row_tightening(app.session.prefs.tight_spacing, t.dense, one) - roomy_rows(t.roomy, one)) / 2.0 - drop;
     let (line1, line2) = if one { (line1, line2) } else { (line1 - lift, line2 - lift) };
     // The unread dot (8.5..15.5 from the row's edge) extends a few points past `strip` (0..12), so
     // clicking or hovering its right half works as the read switch too while staying clear of a

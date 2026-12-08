@@ -298,6 +298,8 @@ pub struct Tokens {
     /// A selected row of the message list is marked by a bar in the accent down its left edge
     /// instead of an outline round it (#1203).
     pub row_bar: bool,
+    /// The message list's rows stand further apart (EM Craft).
+    pub roomy: bool,
 }
 
 impl Tokens {
@@ -405,6 +407,7 @@ impl Tokens {
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
+            roomy: false,
         }
     }
     /// The dark palette: neutral greys, window to folder pane to list to ribbon, as in the other
@@ -512,6 +515,7 @@ impl Tokens {
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
+            roomy: false,
         }
     }
     /// The tokens in force: the palette last installed in `ctx` ([`apply`]), its dark half or its
